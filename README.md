@@ -1,7 +1,11 @@
-# BotArena
+# BotArena — sealed-bid lots, every loss explained
 
-A complete, offline browser app where two autonomous bot strategies bid on
-delivery orders in replayable duels. Built for the make.fun bounty
+A light auction-ticket arena: cream paper, teal ink, red stamps. Two
+autonomous bot strategies bid on delivery orders in replayable duels, with
+big-number bids/scores, a why-formula strip on every lot
+(`bid 11 vs 15 · profit 11 − cost 6 = +5 · capacity −2`), a 30-lot heat map
+(cell = ceiling, teal = A took it, red = B, pale = nobody), and strategy
+personas for every bot. Built for the make.fun bounty
 "Build BotArena: a replayable duel arena for autonomous bots".
 
 ## Open the app

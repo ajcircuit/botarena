@@ -5,19 +5,19 @@ const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search);
 function fillSel(id,val){const el=$(id);el.innerHTML=BOT_NAMES.map(n=>`<option>${n}</option>`).join("");
   if(val&&BOT_NAMES.includes(val))el.value=val;}
-fillSel("aSel",q.get("a")||"Sprint");fillSel("bSel",q.get("b")||"Taktik v2");
-fillSel("raSel",q.get("a")||"Sprint");fillSel("rbSel",q.get("b")||"Taktik v2");
+fillSel("aSel",q.get("a")||"Marge");fillSel("bSel",q.get("b")||"Taktik v2");
+fillSel("raSel",q.get("a")||"Marge");fillSel("rbSel",q.get("b")||"Taktik v2");
 fillSel("xSel","Taktik v1");fillSel("ySel","Taktik v2");
 if(q.get("seed")){$("seedIn").value=q.get("seed");$("rSeedIn").value=q.get("seed");}
 
 let duel=null,step=0,timer=null;
-function botCard(el,name,tag,bid,cap,score,isWin){
-  el.className="bot"+(isWin?" win":"");
-  el.innerHTML=`<div class="avatar">${name.slice(0,1)}</div><h2>${name}</h2><div class="tag">${tag}</div>
+function botCard(el,name,tag,bid,cap,score,isWin,side){
+  el.className="bot"+(side==="B"?" b":"")+(isWin?" win":"");
+  el.innerHTML=`<div class="avatar">${name.slice(0,1)}</div><h2>${name}${isWin?'<span class="winbadge">WON ORDER</span>':""}</h2><div class="tag">${tag}</div>
     <div class="lbl">Bid</div><div class="big">${bid===null||bid===undefined?"pass":bid}</div>
     <div class="lbl">Capacity left ${cap} / ${START_CAP}</div>
     <div class="bar"><i style="width:${cap/START_CAP*100}%"></i></div>
-    <div class="lbl">Score</div><div style="font-size:34px;font-weight:800">${score}</div>`;
+    <div class="lbl">Score</div><div class="score">${score}</div>`;
 }
 function tableHTML(log,upto,curIdx){
   let h=`<tr><th>Leg·#</th><th>Size</th><th>Ceiling</th><th>${log.botA} bid</th><th>${log.botB} bid</th>
@@ -29,6 +29,12 @@ function tableHTML(log,upto,curIdx){
       <td>${e.capA}/${e.capB}</td><td>${e.scoreA}/${e.scoreB}</td></tr>`;});
   return h;
 }
+function whyFormula(log,e){
+  const w=e.winner==="A"?log.botA:e.winner==="B"?log.botB:null;
+  const wb=e.winner==="A"?e.bidA:e.bidB, lb=e.winner==="A"?e.bidB:e.bidA;
+  if(!w)return `Lot ${e.order}: nobody takes it — ${e.why}. <span class="f">ceiling ${e.ceiling} · cost ${e.cost}</span>`;
+  return `${w} takes lot ${e.order} — ${e.why}: <span class="f">bid ${wb}${lb!==null&&lb!==undefined?" vs "+lb:""} · profit ${wb} − cost ${e.cost} = +${e.profit} · capacity −${e.size}</span>`;
+}
 function renderArena(){
   const ev=flat(duel),e=step>0?ev[step-1]:null;
   $("headSeed").textContent=duel.seed;$("headHash").textContent=duel.hash;
@@ -37,13 +43,23 @@ function renderArena(){
   $("ruleLine").textContent="Lowest valid bid wins · bid > cost (3/unit) · ties to seat 0 · profit = bid − cost";
   $("stepRange").value=step;
   botCard($("botA"),duel.botA,BOTS[duel.botA].tag,e?e.bidA:undefined,e?e.capA:START_CAP,
-          e?e.scoreA+ (e.leg===1?duel.legs[0].scoreA:0):0,!!e&&e.winner==="A");
+          e?e.scoreA+ (e.leg===1?duel.legs[0].scoreA:0):0,!!e&&e.winner==="A","A");
   botCard($("botB"),duel.botB,BOTS[duel.botB].tag,e?e.bidB:undefined,e?e.capB:START_CAP,
-          e?e.scoreB+(e.leg===1?duel.legs[0].scoreB:0):0,!!e&&e.winner==="B");
+          e?e.scoreB+(e.leg===1?duel.legs[0].scoreB:0):0,!!e&&e.winner==="B","B");
   $("curOrder").textContent=e?`size ${e.size} · ceiling ${e.ceiling}`:"Press play";
   $("curWhy").textContent=e?explain(duel,e):
     `${duel.botA} vs ${duel.botB}, seed ${duel.seed}. Final: ${duel.totalA}–${duel.totalB} (${duel.winner}).`;
+  $("whyStrip").innerHTML=e?whyFormula(duel,e):
+    `Final ticket: <span class="f">${duel.totalA} – ${duel.totalB}</span> · winner ${duel.winner} · seed ${duel.seed} replays it exactly.`;
+  const legIdx=e?e.leg:0, legEv=duel.legs[legIdx].events;
+  $("heat").innerHTML=legEv.map((x,i)=>{
+    const played=step>legIdx*30+i, cur=step===legIdx*30+i+1;
+    const cls=!played?"todo":x.winner==="A"?"a":x.winner==="B"?"b":"none";
+    const heat=Math.round((x.ceiling-8)/20*38);
+    return `<i class="${cls}${cur?" cur":""}" style="box-shadow:inset 0 -${heat}px 0 rgba(180,83,9,.20)" title="Lot ${x.order}: size ${x.size}, ceiling ${x.ceiling}${played?", "+(x.winner?(x.winner==="A"?duel.botA:duel.botB)+" +"+x.profit:"nobody"):""}">${x.ceiling}</i>`;}).join("");
   $("arenaTable").innerHTML=tableHTML(duel,step,step-1);
+  const pts=ev.slice(0,step).map((x,i)=>`${(i/Math.max(1,step-1)*560).toFixed(1)},${(45-Math.max(-40,Math.min(40,(x.scoreA+(x.leg===1?duel.legs[0].scoreA:0))-(x.scoreB+(x.leg===1?duel.legs[0].scoreB:0))))).toFixed(1)}`).join(" ");
+  $("momentum").innerHTML=step>1?`<svg viewBox="0 0 560 90" style="width:100%;height:90px;background:#fffdf6;border:1.5px dashed var(--line);border-radius:12px"><line x1="0" y1="45" x2="560" y2="45" stroke="#d8c9a3"/><polyline fill="none" stroke="#0f766e" stroke-width="3" points="${pts}"/></svg>`:"";
 }
 function newDuel(){stopPlay();duel=runDuel($("aSel").value,$("bSel").value,$("seedIn").value||"42");
   step=Math.min(60,Math.max(0,parseInt(q.get("step")||"0",10)||0));renderArena();}
@@ -63,7 +79,7 @@ function renderReplay(){
   $("repSeed").textContent=rep.seed;$("repHash").textContent=rep.hash;
   $("headSeed").textContent=rep.seed;$("headHash").textContent=rep.hash;
   $("repRange").value=repStep;
-  $("repWhy").textContent=e?explain(rep,e):
+  $("repWhy").innerHTML=e?whyFormula(rep,e)+" "+explain(rep,e):
     `${rep.botA} vs ${rep.botB} — final ${rep.totalA}–${rep.totalB}, winner: ${rep.winner}. Step through all 60 orders.`;
   $("repTable").innerHTML=tableHTML(rep,repStep,repStep-1);
 }
